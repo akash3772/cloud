@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-4">
+  <div class="row">
+    <div class="col-md-8 offset-md-2">
+      <div class="card">
+        <!-- Header -->
+        <div class="card-header bg-primary text-white">
+          <div class="d-flex justify-content-between align-items-center">
+            <div>
+              <h5 class="mb-0">
+                <i class="fas fa-user-circle"></i> {{ other_user_name }}
+              </h5>
+              <small>{{ other_user_email }}</small>
+            </div>
+            <a href="{{ url_for('messages_page') }}" class="btn btn-outline-light btn-sm">
+              <i class="fas fa-arrow-left"></i> Back
+            </a>
+          </div>
+        </div>
+
+        <!-- Messages -->
+        <div class="card-body message-container" style="height: 400px; overflow-y: auto; background-color: #f8f9fa;">
+          {% for msg in messages %}
+            <div class="message-row mb-3 {% if msg.is_current_user %}text-end{% endif %}">
+              <div class="d-inline-block {% if msg.is_current_user %}bg-primary text-white{% else %}bg-light text-dark{% endif %} rounded px-3 py-2" style="max-width: 70%;">
+                <p class="mb-1">{{ msg.message }}</p>
+                <small class="{% if msg.is_current_user %}text-white-50{% else %}text-muted{% endif %}">
+                  {{ msg.created_at }}
+                </small>
+              </div>
+            </div>
+          {% else %}
+            <div class="text-center text-muted mt-5">
+              <i class="fas fa-comments fa-3x mb-3"></i><br>
+              No messages yet. Start the conversation!
+            </div>
+          {% endfor %}
+        </div>
+
+        <!-- Message Input -->
+        <div class="card-footer">
+          <form id="messageForm" class="input-group">
+            <input type="text" class="form-control" id="messageInput" placeholder="Type a message..." required>
+            <button class="btn btn-primary" type="submit">
+              <i class="fas fa-paper-plane"></i> Send
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% block scripts %}
+<script>
+// Defer socket logic until global mmSocket is available (it's initialized in base.html)
+(() => {
+  const otherUserId = {{ other_user_id }};
+  const currentUserId = {{ session.user_id }};
+
+  function attachHandlers(mmSocket) {
+    // Handle form submission
+    const form = document.getElementById('messageForm');
+    const messageInput = document.getElementById('messageInput');
+    if (form) {
+      form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        const message = messageInput.value.trim();
+        if (!message) return;
+        try {
+          mmSocket.emit('send_personal_message', { recipient_id: otherUserId, message: message });
+          messageInput.value = '';
+        } catch (err) {
+          console.warn('Failed to emit personal message', err);
+          alert('Realtime connection not ready. Please try again.');
+        }
+      });
+    }
+
+    // Listen for incoming messages
+    mmSocket.on('personal_message_received', function(data) {
+      try {
+        if (data && parseInt(data.sender_id) === parseInt(otherUserId)) {
+          addMessageToDOM(data);
+        }
+      } catch (e) { console.warn(e); }
+    });
+
+    // Listen for sent messages
+    mmSocket.on('personal_message_sent', function(data) {
+      try {
+        if (data && parseInt(data.recipient_id) === parseInt(otherUserId)) {
+          addMessageToDOM(data);
+        }
+      } catch (e) { console.warn(e); }
+    });
+  }
+
+  function addMessageToDOM(data) {
+    const container = document.querySelector('.message-container');
+    if (!container) return;
+    const messageRow = document.createElement('div');
+    messageRow.className = 'message-row mb-3 ' + (parseInt(data.sender_id) === parseInt(currentUserId) ? 'text-end' : '');
+
+    const bubble = document.createElement('div');
+    bubble.className = 'd-inline-block rounded px-3 py-2';
+    if (parseInt(data.sender_id) === parseInt(currentUserId)) {
+      bubble.className += ' bg-primary text-white';
+    } else {
+      bubble.className += ' bg-light text-dark';
+    }
+    bubble.style.maxWidth = '70%';
+
+    const messageText = document.createElement('p');
+    messageText.className = 'mb-1';
+    messageText.textContent = data.message;
+
+    const timestamp = document.createElement('small');
+    timestamp.className = parseInt(data.sender_id) === parseInt(currentUserId) ? 'text-white-50' : 'text-muted';
+    timestamp.textContent = data.created_at;
+
+    bubble.appendChild(messageText);
+    bubble.appendChild(timestamp);
+    messageRow.appendChild(bubble);
+
+    container.appendChild(messageRow);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  // Wait for mmSocket to be ready
+  let tries = 0;
+  const maxTries = 50;
+  const interval = setInterval(() => {
+    tries++;
+    if (window.mmSocket) {
+      clearInterval(interval);
+      try { attachHandlers(window.mmSocket); } catch (e) { console.warn('Error attaching socket handlers', e); }
+    } else if (tries >= maxTries) {
+      clearInterval(interval);
+      console.warn('mmSocket not available after waiting');
+    }
+  }, 100);
+
+  // Scroll to bottom on load
+  window.addEventListener('load', function() {
+    const container = document.querySelector('.message-container');
+    if (container) container.scrollTop = container.scrollHeight;
+  });
+
+})();
+</script>
+{% endblock %}
+{% endblock %}

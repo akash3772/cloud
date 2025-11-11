@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}500 Server Error - Mind Mendor{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 text-center">
+            <div class="error-page p-4">
+                <h1 class="display-1 text-white">500</h1>
+                <h2 class="mb-4 text-white">Server Error</h2>
+                <p class="text-light mb-4">
+                    Something went wrong on our end. Please try again later.
+                </p>
+                <a href="{{ url_for('home') }}" class="btn btn-primary btn-lg">
+                    <i class="fas fa-home me-2"></i>Return Home
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

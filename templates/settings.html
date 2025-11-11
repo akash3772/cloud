@@ -1,0 +1,171 @@
+{% extends 'base.html' %}
+
+{% block title %}Settings - Mind Mendor{% endblock %}
+
+{% block content %}
+{% include 'navbar.html' %}
+
+<div class="container py-5">
+    <div class="row">
+        <div class="col-md-8 mx-auto">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h3 class="mb-0"><i class="fas fa-cog me-2"></i>Settings</h3>
+                </div>
+                <div class="card-body">
+                    <div class="mb-4">
+                        <h5><i class="fas fa-bell me-2"></i>Notifications</h5>
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" id="emailNotifications" 
+                                   {{ 'checked' if settings.emailNotifications }}>
+                            <label class="form-check-label" for="emailNotifications">Email Notifications</label>
+                        </div>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="sessionReminders"
+                                   {{ 'checked' if settings.sessionReminders }}>
+                            <label class="form-check-label" for="sessionReminders">Session Reminders</label>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <h5><i class="fas fa-lock me-2"></i>Privacy</h5>
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" id="profileVisibility"
+                                   {{ 'checked' if settings.profileVisibility }}>
+                            <label class="form-check-label" for="profileVisibility">Profile Visibility</label>
+                        </div>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="activityTracking"
+                                   {{ 'checked' if settings.activityTracking }}>
+                            <label class="form-check-label" for="activityTracking">Activity Tracking</label>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <h5><i class="fas fa-palette me-2"></i>Appearance</h5>
+                        <div class="mb-3">
+                            <label class="form-label">Theme</label>
+                            <select class="form-select" id="theme">
+                                <option value="light" {{ 'selected' if settings.theme == 'light' }}>Light</option>
+                                <option value="dark" {{ 'selected' if settings.theme == 'dark' }}>Dark</option>
+                                <option value="auto" {{ 'selected' if settings.theme == 'auto' }}>Auto</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn btn-primary" onclick="saveSettings()">
+                        <i class="fas fa-save me-2"></i>Save Changes
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let originalSettings = {};
+
+// Load settings from localStorage or server when page loads
+document.addEventListener('DOMContentLoaded', function() {
+    loadSettings();
+});
+
+function loadSettings() {
+    // Try to load settings from localStorage first
+    const savedSettings = localStorage.getItem('userSettings');
+    if (savedSettings) {
+        const settings = JSON.parse(savedSettings);
+        applySettings(settings);
+    }
+
+    // Store original settings for comparison
+    storeOriginalSettings();
+}
+
+function storeOriginalSettings() {
+    const checkboxes = document.querySelectorAll('.form-check-input');
+    const theme = document.querySelector('.form-select');
+    
+    checkboxes.forEach(checkbox => {
+        originalSettings[checkbox.id] = checkbox.checked;
+    });
+    originalSettings['theme'] = theme.value;
+}
+
+function applySettings(settings) {
+    Object.keys(settings).forEach(key => {
+        const element = document.getElementById(key);
+        if (element) {
+            if (element.type === 'checkbox') {
+                element.checked = settings[key];
+            } else if (element.tagName === 'SELECT') {
+                element.value = settings[key];
+            }
+        }
+    });
+}
+
+function saveSettings() {
+    const settings = {
+        emailNotifications: document.getElementById('emailNotifications').checked,
+        sessionReminders: document.getElementById('sessionReminders').checked,
+        profileVisibility: document.getElementById('profileVisibility').checked,
+        activityTracking: document.getElementById('activityTracking').checked,
+        theme: document.querySelector('.form-select').value
+    };
+
+    // Save to localStorage
+    localStorage.setItem('userSettings', JSON.stringify(settings));
+
+    // Send to server
+    fetch('/save_settings', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(settings)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('Settings saved successfully!', 'success');
+            storeOriginalSettings(); // Update original settings after successful save
+            
+            // Apply theme if changed
+            if (settings.theme !== originalSettings.theme) {
+                applyTheme(settings.theme);
+            }
+        } else {
+            showAlert('Failed to save settings. Please try again.', 'error');
+        }
+    })
+    .catch(error => {
+        showAlert('An error occurred. Please try again.', 'error');
+    });
+}
+
+function applyTheme(theme) {
+    const body = document.body;
+    body.classList.remove('theme-light', 'theme-dark');
+    
+    if (theme === 'auto') {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        body.classList.add(prefersDark ? 'theme-dark' : 'theme-light');
+    } else {
+        body.classList.add(`theme-${theme}`);
+    }
+}
+
+function showAlert(message, type) {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type === 'success' ? 'success' : 'danger'} alert-dismissible fade show`;
+    alertDiv.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    `;
+    document.querySelector('.card-body').insertBefore(alertDiv, document.querySelector('form'));
+    
+    setTimeout(() => alertDiv.remove(), 5000);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,171 @@
+{% extends 'base.html' %}
+
+{% block title %}Emergency Chat{% endblock %}
+
+{% block content %}
+{% include 'navbar.html' %}
+
+<div class="container mt-4">
+  <div class="row">
+    <div class="col-md-8">
+      <div class="card">
+        <div class="card-header bg-danger text-white">
+          <h5 class="mb-0">Emergency Chat</h5>
+        </div>
+        <div class="card-body" id="emergency-messages" style="height: 400px; overflow-y: auto;">
+          {% for m in messages %}
+            <div class="message mb-3" data-user-id="{{ m.user_id }}">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <strong>{{ m.display_name or m.email }}</strong>
+                <small class="text-muted">{{ m.created_at }}</small>
+              </div>
+              <div class="message-content">{{ m.message }}</div>
+            </div>
+          {% endfor %}
+        </div>
+        <div class="card-footer">
+          <form id="emergency-form" class="d-flex">
+            <input type="text" id="emergency-input" class="form-control me-2" placeholder="Type your message...">
+            <button type="submit" class="btn btn-danger">Send</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card">
+        <div class="card-header bg-secondary text-white">
+          <h6 class="mb-0">Video Call</h6>
+        </div>
+        <div class="card-body">
+          <div id="video-area" class="mb-2">
+            <video id="localVideo" autoplay muted playsinline style="width:100%; border:1px solid #ddd; border-radius:6px;"></video>
+            <video id="remoteVideo" autoplay playsinline style="width:100%; margin-top:8px; border:1px solid #ddd; border-radius:6px;"></video>
+          </div>
+          <div class="d-grid gap-2">
+            <button id="startCallBtn" class="btn btn-primary">Start Call</button>
+            <button id="endCallBtn" class="btn btn-outline-danger">End Call</button>
+          </div>
+          <small class="text-muted d-block mt-2">Use this to start a WebRTC call with the user for emergency support.</small>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const socket = window.mmSocket || io();
+  const roomId = {{ room_id|tojson }};
+  const alertId = {{ alert_id|tojson }};
+  const currentUserId = {{ session.get('user_id')|tojson }};
+
+  const messagesDiv = document.getElementById('emergency-messages');
+  const form = document.getElementById('emergency-form');
+  const input = document.getElementById('emergency-input');
+
+  function appendMessage(data) {
+    const div = document.createElement('div');
+    div.className = 'message mb-3';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <strong>${data.display_name || data.email}</strong>
+        <small class="text-muted">${data.created_at}</small>
+      </div>
+      <div class="message-content">${data.message}</div>
+    `;
+    messagesDiv.appendChild(div);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  }
+
+  socket.on('connect', () => {
+    socket.emit('join_emergency', { room_id: roomId });
+  });
+
+  socket.on('emergency_message', data => {
+    appendMessage(data);
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    socket.emit('emergency_message', { room_id: roomId, message: text });
+    input.value = '';
+  });
+
+  // --- WebRTC signalling ---
+  let pc = null;
+  let localStream = null;
+
+  async function startLocalStream() {
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      document.getElementById('localVideo').srcObject = localStream;
+    } catch (e) {
+      console.error('getUserMedia error', e);
+    }
+  }
+
+  function createPeerConnection() {
+    pc = new RTCPeerConnection();
+    if (localStream) {
+      localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+    }
+    pc.ontrack = (ev) => {
+      document.getElementById('remoteVideo').srcObject = ev.streams[0];
+    };
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        socket.emit('webrtc-ice-candidate', { room_id: roomId, candidate: ev.candidate });
+      }
+    };
+  }
+
+  document.getElementById('startCallBtn').addEventListener('click', async () => {
+    await startLocalStream();
+    createPeerConnection();
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    socket.emit('webrtc-offer', { room_id: roomId, sdp: offer });
+  });
+
+  document.getElementById('endCallBtn').addEventListener('click', () => {
+    if (pc) {
+      pc.close(); pc = null;
+    }
+    if (localStream) {
+      localStream.getTracks().forEach(t => t.stop());
+      localStream = null;
+      document.getElementById('localVideo').srcObject = null;
+      document.getElementById('remoteVideo').srcObject = null;
+    }
+    socket.emit('webrtc-hangup', { room_id: roomId });
+  });
+
+  socket.on('webrtc-offer', async (data) => {
+    if (!pc) { await startLocalStream(); createPeerConnection(); }
+    await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    socket.emit('webrtc-answer', { room_id: roomId, sdp: answer });
+  });
+
+  socket.on('webrtc-answer', async (data) => {
+    if (pc) {
+      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+    }
+  });
+
+  socket.on('webrtc-ice-candidate', async (data) => {
+    if (pc && data.candidate) {
+      try { await pc.addIceCandidate(data.candidate); } catch (e) { console.warn(e); }
+    }
+  });
+});
+</script>
+{% endblock %}

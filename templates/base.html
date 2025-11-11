@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Mind Mendor{% endblock %}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/themes.css') }}" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/animate.css@4.1.1/animate.min.css" />
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2"></script>
+</head>
+<body class="bg-gradient">
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="container mt-3">
+      {% for category, message in messages %}
+        <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+{% block content %}{% endblock %}
+
+<!-- SOS Button (visible on every page) -->
+<div id="sos-button" class="sos-widget">
+  <button onclick="handleSOSClick()" class="sos-toggle">
+    <i class="fas fa-exclamation-triangle"></i> SOS
+    <span id="sos-count" class="badge bg-danger ms-2 d-none">0</span>
+  </button>
+</div>
+
+{% if session.get('role') == 'admin' %}
+<!-- Admin SOS Chat Sidebar -->
+<div id="admin-sos-sidebar" class="sos-sidebar" aria-hidden="true">
+  <div class="sos-sidebar-header">
+    <h6>Active SOS Alerts</h6>
+    <button class="btn btn-sm btn-light" onclick="toggleSosSidebar()">Close</button>
+  </div>
+  <div id="sos-list" class="sos-list">
+    <div class="text-muted p-3">Loading...</div>
+  </div>
+  <div id="sos-chat" class="sos-chat d-none">
+    <div id="sos-chat-header" class="sos-chat-header p-2 border-bottom"></div>
+    <div id="sos-chat-messages" class="sos-chat-messages p-3"></div>
+    <div class="sos-chat-input p-2 border-top">
+      <div class="input-group">
+        <input id="sos-message-input" class="form-control" placeholder="Type a message..." onkeypress="if(event.key==='Enter') sendSosMessage()">
+        <button class="btn btn-primary" onclick="sendSosMessage()"><i class="fas fa-paper-plane"></i></button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if session.get('email') %}
+<!-- Floating AI Support Chat Widget (only for logged-in users) -->
+<div id="ai-chat-widget" class="chat-widget">
+  <button id="ai-chat-toggle" class="chat-toggle" onclick="toggleAIChat()">
+    <i class="fas fa-comments"></i>
+    <span class="ai-chat-badge d-none">1</span>
+  </button>
+{% endif %}
+  
+  <div id="ai-chat-popup" class="chat-popup">
+    <div class="chat-header">
+      <h5><i class="fas fa-smile me-2"></i>Mindy 🤗</h5>
+      <button class="btn-close btn-close-white" onclick="toggleAIChat()"></button>
+    </div>
+    
+    <div id="ai-chat-messages" class="chat-messages"></div>
+    
+    <div class="chat-input-area">
+      <div class="typing-indicator d-none">
+        <span>AI is typing</span>
+        <div class="typing-dots">
+          <span>.</span><span>.</span><span>.</span>
+        </div>
+      </div>
+      <div class="input-group">
+        <input type="text" id="ai-chat-input" class="form-control" placeholder="Type your message..."
+               onkeypress="if(event.key === 'Enter') sendAIMessage()">
+        <button class="btn btn-primary" onclick="sendAIMessage()">
+          <i class="fas fa-paper-plane"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.sos-widget {
+  position: fixed;
+  bottom: 90px;
+  left: 20px;
+  z-index: 1000;
+}
+
+.sos-toggle {
+  padding: 10px 20px;
+  border-radius: 25px;
+  background: #dc3545;
+  border: none;
+  color: white;
+  font-size: 18px;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(220, 53, 69, 0.3);
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sos-toggle:hover {
+  transform: scale(1.05);
+  background: #c82333;
+}
+
+.sos-toggle i {
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+
+.chat-widget {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 1000;
+}
+
+.chat-toggle {
+  width: 60px;
+  height: 60px;
+  border-radius: 30px;
+  background: var(--gradient-primary);
+  border: none;
+  color: white;
+  font-size: 24px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  transition: all 0.3s ease;
+  position: relative;
+}
+
+.chat-toggle:hover {
+  transform: scale(1.1);
+}
+
+.chat-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  background: #dc3545;
+  color: white;
+  border-radius: 50%;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.chat-popup {
+  position: fixed;
+  bottom: 90px;
+  left: 20px;
+  width: 350px;
+  height: 500px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 5px 25px rgba(0,0,0,0.2);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chat-popup.active {
+  display: flex;
+  animation: slideIn 0.3s ease;
+}
+
+@keyframes slideIn {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.chat-header {
+  background: var(--gradient-primary);
+  color: white;
+  padding: 15px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.chat-header h5 {
+  margin: 0;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 15px;
+  background: #f8f9fa;
+}
+
+.message {
+  margin-bottom: 10px;
+  max-width: 80%;
+  clear: both;
+}
+
+.message.user {
+  float: right;
+}
+
+.message.user .message-content {
+  background: var(--primary);
+  color: white;
+  border-radius: 15px 15px 0 15px;
+}
+
+.message.bot {
+  float: left;
+}
+
+.message.bot .message-content {
+  background: #e9ecef;
+  color: #212529;
+  border-radius: 15px 15px 15px 0;
+}
+
+.message-content {
+  padding: 10px 15px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.chat-input-area {
+  padding: 15px;
+  background: white;
+  border-top: 1px solid #dee2e6;
+}
+
+.typing-indicator {
+  font-size: 12px;
+  color: #6c757d;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+}
+
+.typing-dots {
+  display: inline-flex;
+}
+
+.typing-dots span {
+  animation: dot 1.4s infinite;
+  opacity: 0.7;
+  margin: 0 1px;
+}
+
+.typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+.typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes dot {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 0.3; }
+}
+
+/* Admin SOS sidebar styles */
+.sos-sidebar {
+  position: fixed;
+  right: 0;
+  top: 70px;
+  bottom: 20px;
+  width: 380px;
+  background: #fff;
+  border-left: 1px solid #e9ecef;
+  box-shadow: -6px 0 20px rgba(0,0,0,0.08);
+  z-index: 1080;
+  transform: translateX(100%);
+  transition: transform 0.25s ease;
+  display: flex;
+  flex-direction: column;
+}
+.sos-sidebar.open { transform: translateX(0); }
+.sos-sidebar-header { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid #eee; }
+.sos-list { overflow-y:auto; flex:0 0 220px; }
+.sos-item { cursor: pointer; }
+.sos-chat { display:flex; flex-direction:column; height:100%; }
+.sos-chat-header { font-weight:600; }
+.sos-chat-messages { flex:1; overflow-y:auto; background:#f8f9fa; }
+.sos-chat-input { background:white; }
+</style>
+
+<script>
+// Authentication info injected from server
+const MM_IS_AUTH = {{ (session.get('user_id') is not none) | tojson }};
+const MM_IS_ADMIN = {{ (session.get('role') == 'admin') | tojson }};
+const MM_LOGIN_URL = "{{ url_for('login') }}";
+const MM_USER_ID = {{ session.get('user_id') | tojson }};
+
+let sosActive = false;
+
+async function handleSOS() {
+  // If user is not logged in, send them to login first
+  if (!MM_IS_AUTH) {
+    window.location.href = MM_LOGIN_URL;
+    return;
+  }
+
+  if (!sosActive) {
+    const confirmSOS = confirm("Are you sure you want to trigger an SOS alert? This will notify the admin team immediately.");
+    if (confirmSOS) {
+      try {
+        // Get user's location if they allow it
+        let location = '';
+        try {
+          const position = await new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject);
+          });
+          location = `${position.coords.latitude},${position.coords.longitude}`;
+        } catch (e) {
+          console.log('Location access denied or unavailable');
+        }
+
+        const response = await fetch('/trigger_sos', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ location })
+        });
+
+        if (response.ok) {
+          sosActive = true;
+          const sosBtn = document.querySelector('.sos-toggle');
+          sosBtn.style.background = '#198754';  // Success green
+          sosBtn.innerHTML = '<i class="fas fa-check"></i> Help is on the way';
+          alert('SOS alert sent successfully. Help is on the way.');
+        } else {
+          throw new Error('Failed to send SOS');
+        }
+      } catch (error) {
+        alert('Failed to send SOS alert. Please try again or contact emergency services directly.');
+      }
+    }
+  }
+}
+
+function handleSOSClick() {
+  // Admins should open the SOS sidebar, regular users trigger SOS
+  if (MM_IS_ADMIN) {
+    toggleSosSidebar();
+  } else {
+    handleSOS();
+  }
+}
+
+// Admin SOS count badge
+async function loadSosCount() {
+  try {
+    const resp = await fetch('/admin/api/sos_list');
+    const data = await resp.json();
+    if (!data.success) return;
+    const count = data.alerts.length || 0;
+    const badge = document.getElementById('sos-count');
+    if (!badge) return;
+    if (count > 0) {
+      badge.classList.remove('d-none');
+      badge.innerText = count;
+    } else {
+      badge.classList.add('d-none');
+    }
+  } catch (e) {
+    // ignore
+  }
+}
+
+if (MM_IS_ADMIN) {
+  // initial load and periodic refresh
+  loadSosCount();
+  setInterval(loadSosCount, 10000);
+}
+
+// Admin SOS Sidebar logic
+function toggleSosSidebar() {
+  if (!MM_IS_ADMIN) return;
+  const sidebar = document.getElementById('admin-sos-sidebar');
+  if (!sidebar) return;
+  const isHidden = sidebar.getAttribute('aria-hidden') === 'true';
+  if (isHidden) {
+    sidebar.setAttribute('aria-hidden', 'false');
+    sidebar.classList.add('open');
+    loadSosList();
+  } else {
+    sidebar.setAttribute('aria-hidden', 'true');
+    sidebar.classList.remove('open');
+  }
+}
+
+async function loadSosList() {
+  const list = document.getElementById('sos-list');
+  list.innerHTML = '<div class="text-muted p-3">Loading...</div>';
+  try {
+    const resp = await fetch('/admin/api/sos_list');
+    const data = await resp.json();
+    if (!data.success) throw new Error(data.error || 'Failed');
+    if (!data.alerts.length) {
+      list.innerHTML = '<div class="text-muted p-3">No active SOS alerts</div>';
+      return;
+    }
+    list.innerHTML = '';
+    data.alerts.forEach(a => {
+      const item = document.createElement('div');
+      item.className = 'sos-item p-2 border-bottom d-flex justify-content-between align-items-center';
+      item.innerHTML = `<div><strong>${a.email}</strong><div class="small text-muted">${a.created_at}</div></div><div><button class="btn btn-sm btn-outline-primary" onclick="openSosRoom(${a.room_id || 'null'}, ${a.sos_id})">Open</button></div>`;
+      list.appendChild(item);
+    });
+  } catch (e) {
+    list.innerHTML = '<div class="text-danger p-3">Failed to load alerts</div>';
+  }
+}
+
+let currentSosRoom = null;
+async function openSosRoom(roomId, sosId) {
+  // If room does not exist yet, try joining by sos_id which will create/find the emergency_room
+  if (!roomId) {
+    if (window.mmSocket) {
+      // listen once for joined_emergency for this sosId
+      const handler = (d) => {
+        try {
+          if (d && d.sos_id == sosId && d.room_id) {
+            window.mmSocket.off('joined_emergency', handler);
+            loadSosRoomById(d.room_id);
+          }
+        } catch (e) { console.warn(e); }
+      };
+      window.mmSocket.on('joined_emergency', handler);
+      try { window.mmSocket.emit('join_emergency', { sos_id: sosId }); } catch (e) { console.warn(e); }
+    } else {
+      // fallback: request the emergency chat page which will create the room server-side
+      await fetch(`/emergency-chat/${sosId}`);
+      await loadSosList();
+    }
+    return;
+  }
+  // Normal path when we have a room id
+  loadSosRoomById(roomId);
+}
+
+async function loadSosRoomById(roomId) {
+  currentSosRoom = roomId;
+  document.getElementById('sos-chat').classList.remove('d-none');
+  document.getElementById('sos-chat-messages').innerHTML = '<div class="text-muted">Loading messages...</div>';
+  // Join via socket
+  try {
+    if (window.mmSocket) {
+      window.mmSocket.emit('join_emergency', { room_id: roomId });
+    }
+  } catch (e) { console.warn(e); }
+  // Load history
+  try {
+    const resp = await fetch(`/admin/api/sos_messages/${roomId}`);
+    const data = await resp.json();
+    if (!data.success) throw new Error(data.error || 'Failed');
+    const container = document.getElementById('sos-chat-messages');
+    container.innerHTML = '';
+    data.messages.forEach(m => appendSosMessage(m));
+    container.scrollTop = container.scrollHeight;
+    const header = document.getElementById('sos-chat-header');
+    header.innerText = `Chat — Room ${roomId}`;
+  } catch (e) {
+    document.getElementById('sos-chat-messages').innerHTML = '<div class="text-danger p-3">Failed to load messages</div>';
+  }
+}
+
+function appendSosMessage(msg) {
+  const container = document.getElementById('sos-chat-messages');
+  if (!container) return;
+  const el = document.createElement('div');
+  el.className = 'message ' + (msg.user_id === {{ session.get('user_id') | tojson }} ? 'user' : 'bot');
+  const content = document.createElement('div');
+  content.className = 'message-content';
+  content.innerHTML = `<small class="text-muted">${msg.display_name || msg.email} • ${msg.created_at}</small><div>${msg.message}</div>`;
+  el.appendChild(content);
+  container.appendChild(el);
+}
+
+function sendSosMessage() {
+  const input = document.getElementById('sos-message-input');
+  const text = input.value.trim();
+  if (!text || !currentSosRoom) return;
+  try {
+  window.mmSocket.emit('emergency_message', { room_id: currentSosRoom, message: text });
+  // append locally for instant feedback
+  appendSosMessage({ user_id: {{ session.get('user_id') | tojson }}, display_name: {{ session.get('email') | tojson }}, message: text, created_at: new Date().toISOString() });
+    input.value = '';
+    const c = document.getElementById('sos-chat-messages'); c.scrollTop = c.scrollHeight;
+  } catch (e) {
+    alert('Failed to send message via realtime channel');
+  }
+}
+
+// Listen for real-time SOS alerts and messages
+if (window.mmSocket && MM_IS_ADMIN) {
+  window.mmSocket.on('sos_alert', data => {
+    // prepend alert to list if open
+    try { loadSosList(); } catch (e) { console.warn(e); }
+  });
+
+  window.mmSocket.on('emergency_message', data => {
+    // If message belongs to current open room, append
+    if (!data || !currentSosRoom) return;
+    if (parseInt(data.room_id) === parseInt(currentSosRoom)) {
+      appendSosMessage(data);
+      const c = document.getElementById('sos-chat-messages'); if (c) c.scrollTop = c.scrollHeight;
+    }
+  });
+}
+
+// Non-admin users: listen for emergency messages directed to them and show a brief alert
+if (window.mmSocket && MM_IS_AUTH && !MM_IS_ADMIN) {
+  window.mmSocket.on('emergency_message', data => {
+    try {
+      if (!data) return;
+      const targetUserId = parseInt(data.user_id);
+      if (targetUserId === parseInt(MM_USER_ID)) {
+        // Brief notification — can be replaced with a nicer toast UI
+        try { window.focus(); } catch (e) {}
+        alert('Support message: ' + data.message);
+      }
+    } catch (e) { console.warn('Error handling emergency_message in base', e); }
+  });
+}
+
+function toggleAIChat() {
+  if (!MM_IS_AUTH) {
+    window.location.href = MM_LOGIN_URL;
+    return;
+  }
+
+  const popup = document.getElementById('ai-chat-popup');
+  popup.classList.toggle('active');
+
+  if (popup.classList.contains('active')) {
+    document.getElementById('ai-chat-input').focus();
+    const badge = document.querySelector('.ai-chat-badge');
+    if (badge) badge.classList.add('d-none');
+  }
+}
+
+function appendAIMessage(text, sender) {
+  const messagesDiv = document.getElementById('ai-chat-messages');
+  if (!messagesDiv) return;
+  const messageDiv = document.createElement('div');
+  messageDiv.className = `message ${sender}`;
+  
+  const content = document.createElement('div');
+  content.className = 'message-content';
+  content.textContent = text;
+  
+  messageDiv.appendChild(content);
+  messagesDiv.appendChild(messageDiv);
+  messagesDiv.scrollTop = messagesDiv.scrollHeight;
+}
+
+async function sendAIMessage() {
+  const input = document.getElementById('ai-chat-input');
+  const message = input.value.trim();
+  if (!message) return;
+
+  input.value = '';
+  appendAIMessage(message, 'user');
+
+  const typingIndicator = document.querySelector('#ai-chat-popup .typing-indicator');
+  if (typingIndicator) typingIndicator.classList.remove('d-none');
+
+  try {
+    const response = await fetch('/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ message })
+    });
+
+    const data = await response.json();
+    if (response.ok && data.reply) {
+      appendAIMessage(data.reply, 'bot');
+    } else {
+      appendAIMessage('Sorry, I encountered an error. Please try again.', 'bot');
+    }
+  } catch (error) {
+    appendAIMessage('Network error. Please check your connection.', 'bot');
+  } finally {
+    if (typingIndicator) typingIndicator.classList.add('d-none');
+  }
+}
+
+// Welcome message when chat is first opened
+const _aiChatToggle = document.getElementById('ai-chat-toggle');
+if (_aiChatToggle) {
+  _aiChatToggle.addEventListener('click', function() {
+    const messages = document.getElementById('ai-chat-messages');
+    if (messages && messages.children.length === 0) {
+      setTimeout(() => {
+        appendAIMessage('Hi! 👋 I\'m here to help. How are you feeling today?', 'bot');
+      }, 500);
+    }
+  });
+}
+
+// Enter key handler for AI chat
+const _aiChatInput = document.getElementById('ai-chat-input');
+if (_aiChatInput) {
+  _aiChatInput.addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') {
+      sendAIMessage();
+    }
+  });
+}
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+
+{% block scripts %}{% endblock %}
+
+<!-- Socket.IO client (available site-wide for public chat and realtime features) -->
+{% if session.get('user_id') %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+<script>
+// Initialize a global socket connection for pages that need realtime features
+try {
+  if (!window.mmSocket) {
+    window.mmSocket = io();
+    window.mmSocket.on('connect', () => console.log('mmSocket connected'));
+    window.mmSocket.on('disconnect', () => console.warn('mmSocket disconnected'));
+  } else {
+    console.log('mmSocket already initialized');
+  }
+} catch (e) {
+  console.warn('Socket.IO not available:', e);
+}
+
+// Update unread messages badge
+function updateUnreadBadge() {
+  fetch('/api/unread_messages_count')
+    .then(r => r.json())
+    .then(data => {
+      const badge = document.getElementById('unreadBadge');
+      if (!badge) return;
+      if (data.unread_count > 0) {
+        badge.textContent = data.unread_count;
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+    })
+    .catch(err => console.log('Error fetching unread count:', err));
+}
+
+// Update badge on page load and every 30 seconds
+window.addEventListener('load', updateUnreadBadge);
+setInterval(updateUnreadBadge, 30000);
+
+// Update badge when personal message arrives
+if (window.mmSocket) {
+  window.mmSocket.on('personal_message_received', updateUnreadBadge);
+}
+</script>
+{% endif %}
+
+</body>
+</html>

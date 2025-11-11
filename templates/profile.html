@@ -1,0 +1,323 @@
+{% extends 'base.html' %}
+
+{% block title %}My Profile - Mind Mendor{% endblock %}
+
+{% block content %}
+{% include 'navbar.html' %}
+
+<div class="container py-5">
+    <div class="row">
+        <!-- Mood Tracking Card -->
+        <div class="col-md-4 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header bg-success text-white">
+                    <h3 class="mb-0"><i class="fas fa-chart-line me-2"></i>Mood Tracker</h3>
+                </div>
+                <div class="card-body">
+                    <div class="mood-selector mb-4">
+                        <h5>How are you feeling?</h5>
+                        <div class="d-flex justify-content-between mb-3">
+                            <button class="btn mood-btn" data-mood="excited">😊 Excited</button>
+                            <button class="btn mood-btn" data-mood="happy">🙂 Happy</button>
+                            <button class="btn mood-btn" data-mood="neutral">😐 Neutral</button>
+                            <button class="btn mood-btn" data-mood="sad">😔 Sad</button>
+                            <button class="btn mood-btn" data-mood="stressed">😥 Stressed</button>
+                        </div>
+                        <textarea id="moodNote" class="form-control mb-2" placeholder="Add a note about how you're feeling... (optional)"></textarea>
+                        <button class="btn btn-success w-100" onclick="trackMood()">
+                            <i class="fas fa-save me-2"></i>Save Mood
+                        </button>
+                    </div>
+                    
+                    <div class="mood-chart-container">
+                        <canvas id="moodChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Profile Card -->
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h3 class="mb-0"><i class="fas fa-user-circle me-2"></i>My Profile</h3>
+                </div>
+                <div class="card-body">
+                    <div class="text-center mb-4">
+                        <div class="avatar-circle mb-3">
+                            <i class="fas fa-user-circle fa-5x text-primary"></i>
+                        </div>
+                        <h4>{{ email }}</h4>
+                        <p class="text-muted">Member since {{ session.get('created_at', 'Unknown') }}</p>
+                    </div>
+
+                    <form id="profileForm">
+                        <div class="mb-3">
+                            <label class="form-label">Email</label>
+                            <input type="email" class="form-control" value="{{ email }}" readonly>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label">Display Name</label>
+                            <input type="text" class="form-control" id="displayName" name="displayName" value="{{ display_name }}" disabled>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Role</label>
+                            <input type="text" class="form-control" value="{{ role }}" readonly>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Bio</label>
+                            <textarea class="form-control" id="bio" name="bio" rows="3" disabled>{{ bio }}</textarea>
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-primary" id="editButton" onclick="toggleEdit()">
+                                <i class="fas fa-edit me-2"></i>Edit Profile
+                            </button>
+                            <button type="button" class="btn btn-success" id="saveButton" onclick="saveProfile()" style="display: none;">
+                                <i class="fas fa-save me-2"></i>Save Changes
+                            </button>
+                            <button type="button" class="btn btn-secondary" id="cancelButton" onclick="cancelEdit()" style="display: none;">
+                                <i class="fas fa-times me-2"></i>Cancel
+                            </button>
+                        </div>
+                    </form>
+
+                    <script>
+                    let originalData = {};
+
+                    function toggleEdit() {
+                        const form = document.getElementById('profileForm');
+                        const editableInputs = form.querySelectorAll('input:not([readonly]), textarea');
+                        const editButton = document.getElementById('editButton');
+                        const saveButton = document.getElementById('saveButton');
+                        const cancelButton = document.getElementById('cancelButton');
+
+                        // Store original values before enabling edit
+                        editableInputs.forEach(input => {
+                            originalData[input.id] = input.value;
+                            input.disabled = false;
+                        });
+
+                        editButton.style.display = 'none';
+                        saveButton.style.display = 'block';
+                        cancelButton.style.display = 'block';
+                    }
+
+                    function cancelEdit() {
+                        const form = document.getElementById('profileForm');
+                        const editableInputs = form.querySelectorAll('input:not([readonly]), textarea');
+                        const editButton = document.getElementById('editButton');
+                        const saveButton = document.getElementById('saveButton');
+                        const cancelButton = document.getElementById('cancelButton');
+
+                        // Restore original values
+                        editableInputs.forEach(input => {
+                            input.value = originalData[input.id];
+                            input.disabled = true;
+                        });
+
+                        editButton.style.display = 'block';
+                        saveButton.style.display = 'none';
+                        cancelButton.style.display = 'none';
+                    }
+
+                    function saveProfile() {
+                        const form = document.getElementById('profileForm');
+                        const formData = new FormData(form);
+                        
+                        fetch('/update_profile', {
+                            method: 'POST',
+                            body: formData
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                const editableInputs = form.querySelectorAll('input:not([readonly]), textarea');
+                                editableInputs.forEach(input => {
+                                    input.disabled = true;
+                                    originalData[input.id] = input.value;
+                                });
+
+                                document.getElementById('editButton').style.display = 'block';
+                                document.getElementById('saveButton').style.display = 'none';
+                                document.getElementById('cancelButton').style.display = 'none';
+
+                                showAlert('Profile updated successfully!', 'success');
+                            } else {
+                                showAlert('Failed to update profile. Please try again.', 'error');
+                            }
+                        })
+                        .catch(error => {
+                            showAlert('An error occurred. Please try again.', 'error');
+                        });
+                    }
+
+                    function showAlert(message, type) {
+                        const alertDiv = document.createElement('div');
+                        alertDiv.className = `alert alert-${type === 'success' ? 'success' : 'danger'} alert-dismissible fade show`;
+                        alertDiv.innerHTML = `
+                            ${message}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        `;
+                        document.querySelector('.card-body').insertBefore(alertDiv, document.querySelector('form'));
+                        
+                        setTimeout(() => alertDiv.remove(), 5000);
+                    }
+                    
+                    // Mood Tracking
+                    let moodChart;
+                    
+                    function initMoodChart(data) {
+                        const ctx = document.getElementById('moodChart').getContext('2d');
+                        if (moodChart) {
+                            moodChart.destroy();
+                        }
+                        
+                        const moodValues = {
+                            'excited': 5,
+                            'happy': 4,
+                            'neutral': 3,
+                            'sad': 2,
+                            'stressed': 1
+                        };
+                        
+                        const datasets = [{
+                            label: 'Mood',
+                            data: data.map(m => moodValues[m.mood]),
+                            borderColor: '#4ecdc4',
+                            backgroundColor: 'rgba(78, 205, 196, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        }];
+                        
+                        moodChart = new Chart(ctx, {
+                            type: 'line',
+                            data: {
+                                labels: data.map(m => {
+                                    const date = new Date(m.date);
+                                    return date.toLocaleDateString();
+                                }),
+                                datasets: datasets
+                            },
+                            options: {
+                                responsive: true,
+                                scales: {
+                                    y: {
+                                        min: 0,
+                                        max: 6,
+                                        ticks: {
+                                            callback: function(value) {
+                                                return ['', 'Stressed', 'Sad', 'Neutral', 'Happy', 'Excited'][value];
+                                            }
+                                        }
+                                    }
+                                },
+                                plugins: {
+                                    tooltip: {
+                                        callbacks: {
+                                            label: function(context) {
+                                                const mood = data[context.dataIndex];
+                                                return `Mood: ${mood.mood}${mood.note ? '\nNote: ' + mood.note : ''}`;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    }
+                    
+                    function loadMoodHistory() {
+                        fetch('/get_mood_history')
+                            .then(response => response.json())
+                            .then(data => {
+                                if (data.success) {
+                                    initMoodChart(data.moods);
+                                }
+                            })
+                            .catch(error => console.error('Error loading mood history:', error));
+                    }
+                    
+                    function trackMood() {
+                        const selectedMood = document.querySelector('.mood-btn.active');
+                        if (!selectedMood) {
+                            showAlert('Please select a mood', 'error');
+                            return;
+                        }
+                        
+                        const mood = selectedMood.dataset.mood;
+                        const note = document.getElementById('moodNote').value;
+                        
+                        fetch('/track_mood', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({ mood, note })
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                showAlert('Mood tracked successfully!', 'success');
+                                document.getElementById('moodNote').value = '';
+                                loadMoodHistory();
+                            } else {
+                                showAlert(data.message || 'Failed to track mood', 'error');
+                            }
+                        })
+                        .catch(error => {
+                            showAlert('Error tracking mood', 'error');
+                            console.error('Error:', error);
+                        });
+                    }
+                    
+                    // Initialize mood buttons
+                    document.querySelectorAll('.mood-btn').forEach(btn => {
+                        btn.addEventListener('click', function() {
+                            document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('active'));
+                            this.classList.add('active');
+                        });
+                    });
+                    
+                    // Load mood history on page load
+                    document.addEventListener('DOMContentLoaded', function() {
+                        loadMoodHistory();
+                    });
+                    </script>
+                    
+                    <!-- Chart.js -->
+                    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.mood-btn {
+    border: 2px solid #dee2e6;
+    border-radius: 50px;
+    padding: 8px 16px;
+    transition: all 0.3s ease;
+    font-size: 0.9rem;
+}
+
+.mood-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.mood-btn.active {
+    border-color: var(--bs-success);
+    background-color: var(--bs-success);
+    color: white;
+}
+
+.mood-chart-container {
+    margin-top: 2rem;
+    height: 300px;
+}
+</style>
+{% endblock %}

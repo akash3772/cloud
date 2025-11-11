@@ -1,0 +1,7 @@
+# Replit configuration for MindMendor Flask app
+run = "python app.py"
+onBoot = "pip install -r requirements.txt"
+
+[env]
+FLASK_ENV = "production"
+PORT = "5000"

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Health Resources - Mind Mendor</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body class="dashboard-body">
+    {% include 'navbar.html' %}
+    
+    <div class="content-area">
+        <h1><i class="fas fa-heartbeat me-2"></i>Mental Health Resources</h1>
+        <p class="lead">Comprehensive guides and information about mental health conditions</p>
+        
+        <div class="row mt-4">
+            <div class="col-md-4">
+                <div class="card h-100">
+                    <div class="card-body text-center">
+                        <i class="fas fa-brain fa-3x text-primary mb-3"></i>
+                        <h5>Understanding Depression</h5>
+                        <p>Learn about symptoms, causes, and treatments for depression</p>
+                        <a href="{{ url_for('understanding_depression') }}" class="btn btn-primary">Learn More</a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100">
+                    <div class="card-body text-center">
+                        <i class="fas fa-wind fa-3x text-warning mb-3"></i>
+                        <h5>Managing Anxiety</h5>
+                        <p>Strategies and techniques to manage anxiety disorders</p>
+                        <a href="{{ url_for('managing_anxiety') }}" class="btn btn-warning">Learn More</a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100">
+                    <div class="card-body text-center">
+                        <i class="fas fa-peace fa-3x text-success mb-3"></i>
+                        <h5>Stress Relief</h5>
+                        <p>Effective methods to reduce and manage stress</p>
+                        <a href="{{ url_for('stress_relief') }}" class="btn btn-success">Learn More</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
